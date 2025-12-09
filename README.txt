@@ -1,0 +1,1 @@
+JavaRush, Module 1: Java Syntax Learning Project - Simple Encryptor with JavaFX UI
