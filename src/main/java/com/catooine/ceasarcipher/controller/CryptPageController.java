@@ -1,16 +1,19 @@
 package com.catooine.ceasarcipher.controller;
 
-import com.catooine.ceasarcipher.cipher.CaesarCipher;
+import com.catooine.ceasarcipher.dto.CipherRequest;
+import com.catooine.ceasarcipher.exception.FileManagerException;
+import com.catooine.ceasarcipher.exception.ServiceException;
+import com.catooine.ceasarcipher.exception.UserInterfaceException;
+import com.catooine.ceasarcipher.service.CipherService;
+import com.catooine.ceasarcipher.validator.UserIntefaceInputValidator;
 import javafx.animation.PauseTransition;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.TextField;
+import javafx.scene.control.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.util.Callback;
 import javafx.util.Duration;
 
 import java.io.File;
@@ -18,17 +21,13 @@ import java.io.File;
 
 public class CryptPageController {
 
-    private CaesarCipher cipher = new CaesarCipher();
+    private CipherService cipherService = new CipherService();
+    private UserIntefaceInputValidator uiValidator = new UserIntefaceInputValidator();
 
     @FXML
     private Button fileChooseButton;
-    private FileChooser fileChooser = new FileChooser();
-
-    {
-        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Текстовые файлы", "*.txt"));
-    }
-
-    private String filePath = null;
+    private FileChooser fileChooser;
+    private String filePath;
 
     @FXML
     private ComboBox<String> comboBox;
@@ -45,10 +44,23 @@ public class CryptPageController {
 
     @FXML
     public void initialize() {
+        setFileChooser();
+        setOptions();
+        arrangeOptionText();
+    }
+
+    private void setFileChooser(){
+        fileChooser = new FileChooser();
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Текстовые файлы", "*.txt"));
+    }
+
+    private void setOptions() {
         comboBox.getItems().addAll(options);
         comboBox.setValue("Выберите тип шифровки");
+    }
 
-        ListCell<String> list = new ListCell<>() {
+    private void arrangeOptionText() {
+        Callback<ListView<String>, ListCell<String>> cellFactory = lv -> new ListCell<>(){
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
@@ -57,15 +69,8 @@ public class CryptPageController {
             }
         };
 
-        comboBox.setButtonCell(list);
-        comboBox.setCellFactory(lv -> new ListCell<>() {
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty ? null : item);
-                setAlignment(Pos.CENTER);
-            }
-        });
+        comboBox.setButtonCell(cellFactory.call(null));
+        comboBox.setCellFactory(cellFactory);
     }
 
     public void fileChoose(ActionEvent e) {
@@ -77,29 +82,28 @@ public class CryptPageController {
         }
     }
 
-    public void start(ActionEvent e1) {
+
+    public void start(ActionEvent e) {
         try {
+            uiValidator.validateBlankFile(filePath);
+            uiValidator.validateBlankCombobox(comboBox.getValue(), "Выберите тип шифровки");
+            uiValidator.validateKey(keyField.getText());
+            uiValidator.validateBlankName(nameField.getText());
 
-            if ("Шифровка".equals(comboBox.getValue())) {
-                cipher.encrypt(filePath, nameField.getText(), keyField.getText());
-                startButton.setText("Готово!");
-                return;
-            }
+            CipherRequest request = new CipherRequest(filePath,
+                    CipherRequest.CipherOperationType.getType(comboBox.getValue()),
+                    keyField.getText(),
+                    nameField.getText());
 
-            if ("Расшифровка".equals(comboBox.getValue())) {
-                cipher.decrypt(filePath, nameField.getText(), keyField.getText());
-                startButton.setText("Готово!");
-                return;
-            }
+            cipherService.processCipher(request);
 
-            startButton.setText("Не выбран тип");
-
-        } catch (RuntimeException ex) {
+            startButton.setText("Готово!");
+        } catch (UserInterfaceException | ServiceException | FileManagerException ex) {
             startButton.setText(ex.getMessage());
             throw ex;
         } finally {
             PauseTransition pause = new PauseTransition(Duration.seconds(2));
-            pause.setOnFinished(e2 -> startButton.setText("Начать работу"));
+            pause.setOnFinished(_ -> startButton.setText("Начать работу"));
             pause.play();
         }
     }

@@ -1,39 +1,22 @@
 package com.catooine.ceasarcipher.controller;
 
-import javafx.application.Application;
+
+import com.catooine.ceasarcipher.service.NavigationService;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
-import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.SplitPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
-import javafx.stage.Stage;
 
-public class MainController extends Application {
-    @Override
-    public void start(Stage stage) throws Exception {
-        stage.setTitle("Wizard Cat");
-        Image icon = new Image(getClass().getResourceAsStream("/images/icon.png"));
-        stage.getIcons().add(icon);
+import java.io.IOException;
 
-        stage.setMinWidth(416);
-        stage.setMinHeight(239);
-        stage.setResizable(true);
 
-        Parent root = FXMLLoader.load(getClass().getResource("/com/catooine/ceasarcipher/main-controller.fxml"));
-        Scene scene = new Scene(root);
-        stage.setScene(scene);
-        stage.show();
-    }
+public class MainController {
 
-    public static void launch(String[] args){
-        Application.launch(args);
-    }
+    private final NavigationService nvgsrvc =  new NavigationService();
 
     @FXML
     private StackPane contentArea;
@@ -44,36 +27,48 @@ public class MainController extends Application {
 
     @FXML
     public void initialize() {
+        disableDivider();
+        setMenuImage();
+    }
+
+    private void disableDivider(){
         Platform.runLater(() -> {
             root.lookupAll(".split-pane-divider").forEach(div -> {
                 div.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> e.consume());
                 div.addEventFilter(MouseEvent.MOUSE_DRAGGED,  e -> e.consume());
             });
         });
+    }
 
+    private void setMenuImage(){
         ImageView image = new ImageView(new Image(getClass().getResourceAsStream("/images/icon.png")));
         contentArea.getChildren().setAll(image);
         image.fitWidthProperty().bind(contentArea.widthProperty());
         image.fitHeightProperty().bind(contentArea.heightProperty());
     }
 
+
+
     @FXML
     public void changeToCrypt() throws Exception {
-        if (currentPage == null || !"cryptPage".equals(currentPage.getId())) {
-            Node cryptPage = FXMLLoader.load(getClass().getResource("/com/catooine/ceasarcipher/crypt-page.fxml"));
-            cryptPage.setId("cryptPage");
-            contentArea.getChildren().setAll(cryptPage);
-            currentPage = cryptPage;
-        }
+        changePage("crypt-page.fxml", "cryptPage");
     }
 
     @FXML
-    public void changeToAnalyse() throws Exception {
-        if (currentPage == null || !"analysePage".equals(currentPage.getId())) {
-            Node analysePage = FXMLLoader.load(getClass().getResource("/com/catooine/ceasarcipher/analyse-page.fxml"));
-            analysePage.setId("analysePage");
-            contentArea.getChildren().setAll(analysePage);
-            currentPage = analysePage;
+    public void changeToAnalyse() throws IOException {
+        changePage("analyse-page.fxml", "analysePage");
+    }
+
+    private void changePage(String fxmlFile, String pageId){
+        try {
+            if(nvgsrvc.shouldChangePage(currentPage, pageId)) {
+                Node page = nvgsrvc.loadPage(fxmlFile);
+                page.setId(pageId);
+                contentArea.getChildren().setAll(page);
+                currentPage = page;
+            }
+        } catch (IOException e) {
+            throw new RuntimeException(e);
         }
     }
 }

@@ -1,16 +1,19 @@
 package com.catooine.ceasarcipher.controller;
 
-import com.catooine.ceasarcipher.analyser.Analyser;
+import com.catooine.ceasarcipher.dto.AnalyserRequest;
+import com.catooine.ceasarcipher.exception.FileManagerException;
+import com.catooine.ceasarcipher.exception.ServiceException;
+import com.catooine.ceasarcipher.exception.UserInterfaceException;
+import com.catooine.ceasarcipher.service.AnalyseService;
+import com.catooine.ceasarcipher.validator.UserIntefaceInputValidator;
 import javafx.animation.PauseTransition;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.TextField;
+import javafx.scene.control.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.util.Callback;
 import javafx.util.Duration;
 
 import java.io.File;
@@ -18,17 +21,13 @@ import java.io.File;
 
 public class AnalysePageController {
 
-    private Analyser analyser = new Analyser();
+    private AnalyseService analyseService = new AnalyseService();
+    private UserIntefaceInputValidator uiValidator = new UserIntefaceInputValidator();
 
     @FXML
     private Button fileChooseButton;
-    private FileChooser fileChooser = new FileChooser();
-
-    {
-        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Текстовые файлы", "*.txt"));
-    }
-
-    private String filePath = null;
+    private FileChooser fileChooser;
+    private String filePath;
 
     @FXML
     private ComboBox<String> comboBox;
@@ -36,7 +35,7 @@ public class AnalysePageController {
 
     @FXML
     private Button exampleChooseButton;
-    private String examplePath = null;
+    private String examplePath;
 
     @FXML
     private TextField nameField;
@@ -46,10 +45,24 @@ public class AnalysePageController {
 
     @FXML
     public void initialize() {
+        setFileChooser();
+        setOptions();
+        arrangeOptionText();
+        enableExample();
+    }
+
+    private void setFileChooser() {
+        fileChooser = new FileChooser();
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Текстовые файлы", "*.txt"));
+    }
+
+    private void setOptions() {
         comboBox.getItems().addAll(options);
         comboBox.setValue("Выберите тип взлома");
+    }
 
-        ListCell<String> list = new ListCell<>() {
+    private void arrangeOptionText() {
+        Callback<ListView<String>, ListCell<String>> cellFactory = lv -> new ListCell<>(){
             @Override
             protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
@@ -58,16 +71,11 @@ public class AnalysePageController {
             }
         };
 
-        comboBox.setButtonCell(list);
-        comboBox.setCellFactory(lv -> new ListCell<>() {
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty ? null : item);
-                setAlignment(Pos.CENTER);
-            }
-        });
+        comboBox.setButtonCell(cellFactory.call(null));
+        comboBox.setCellFactory(cellFactory);
+    }
 
+    private void enableExample(){
         comboBox.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             if ("Взлом анализом".equals(newVal)) {
                 exampleChooseButton.setDisable(false);
@@ -100,26 +108,27 @@ public class AnalysePageController {
 
     public void start(ActionEvent e) {
         try {
-
-            if ("Взлом силой".equals(comboBox.getValue())) {
-                analyser.bruteForce(filePath, nameField.getText());
-                startButton.setText("Готово!");
-                return;
+            uiValidator.validateBlankFile(filePath);
+            uiValidator.validateBlankCombobox(comboBox.getValue(), "Выберите тип взлома");
+            if("Взлом анализом".equals(comboBox.getValue())){
+                uiValidator.validateBlankFile(examplePath);
             }
+            uiValidator.validateBlankName(nameField.getText());
 
-            if ("Взлом анализом".equals(comboBox.getValue())) {
-                analyser.statisticalAnalyse(filePath, examplePath, nameField.getText());
-                startButton.setText("Готово!");
-                return;
-            }
+            AnalyserRequest request = new AnalyserRequest(filePath,
+                    AnalyserRequest.AnalyserOperationType.getType(comboBox.getValue()),
+                    examplePath,
+                    nameField.getText());
 
-            startButton.setText("Не выбран тип");
+            analyseService.processAnalyse(request);
 
-        } catch (RuntimeException ex) {
+            startButton.setText("Готово!");
+        } catch (UserInterfaceException | ServiceException | FileManagerException ex) {
             startButton.setText(ex.getMessage());
+            throw ex;
         } finally {
             PauseTransition pause = new PauseTransition(Duration.seconds(2));
-            pause.setOnFinished(e2 -> startButton.setText("Начать работу"));
+            pause.setOnFinished(_ -> startButton.setText("Начать работу"));
             pause.play();
         }
     }
